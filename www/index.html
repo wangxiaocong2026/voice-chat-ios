@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="语音对讲">
+  <meta name="theme-color" content="#0a0a1a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230a0a1a'/><text x='50' y='68' font-size='50' text-anchor='middle' fill='white'>🎙</text></svg>">
+  <title>语音对讲</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ========== 加入页面 ========== -->
+  <div id="join-screen" class="screen active">
+    <div class="join-card">
+      <div class="logo-wrap">
+        <div class="logo-icon">
+          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </div>
+        <h1>语音对讲</h1>
+        <p class="subtitle">按住说话 · 松开闭麦</p>
+      </div>
+      <form id="join-form" autocomplete="off">
+        <div class="field">
+          <label for="room-input">房间号</label>
+          <input type="text" id="room-input" placeholder="输入房间号" required maxlength="20" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="name-input">昵称</label>
+          <input type="text" id="name-input" placeholder="你的名字" required maxlength="12" autocomplete="off">
+        </div>
+        <button type="submit" id="join-btn" class="btn-primary">加入房间</button>
+      </form>
+      <div id="join-error" class="error-msg hidden"></div>
+      <details class="server-config">
+        <summary>服务器设置</summary>
+        <div class="field" style="margin-top:10px;margin-bottom:0">
+          <input type="text" id="server-url" placeholder="服务器地址" autocomplete="off">
+        </div>
+      </details>
+      <p class="pwa-hint">提示：添加到主屏幕可获得更好的体验</p>
+    </div>
+  </div>
+
+  <!-- ========== 主房间 ========== -->
+  <div id="room-screen" class="screen">
+    <header class="room-header">
+      <div class="room-info">
+        <span class="room-label">房间</span>
+        <span id="room-name" class="room-id"></span>
+      </div>
+      <div class="header-right">
+        <span id="peer-count" class="badge">0 人</span>
+        <span id="conn-status" class="dot dot-connecting"></span>
+        <button id="leave-btn" class="btn-icon" title="离开房间">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="room-main">
+      <div id="peers-grid" class="peers-grid"></div>
+      <div id="empty-hint" class="empty-hint">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" opacity="0.3">
+          <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4-4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>
+        </svg>
+        <p>等待其他人加入…</p>
+      </div>
+    </main>
+
+    <!-- 悬浮 PTT 按钮（可拖拽，可最小化） -->
+    <div id="ptt-wrap" class="ptt-wrap">
+      <div id="ptt-ripple" class="ptt-ripple"></div>
+      <button id="ptt-btn" class="ptt-btn" touch-action="none">
+        <svg class="ptt-icon-mic" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+        <span id="ptt-label" class="ptt-label">按住说话</span>
+      </button>
+      <canvas id="level-meter" class="level-meter" width="120" height="40"></canvas>
+      <button id="minimize-btn" class="minimize-btn" title="最小化">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========== 重连覆盖层 ========== -->
+  <div id="reconnect-overlay" class="reconnect-overlay">
+    <div class="reconnect-card">
+      <div class="reconnect-spinner"></div>
+      <p id="reconnect-text" class="reconnect-text">正在重连…</p>
+    </div>
+  </div>
+
+  <!-- 远端音频容器 -->
+  <div id="remote-audios" class="hidden"></div>
+
+  <script src="socket.io.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
