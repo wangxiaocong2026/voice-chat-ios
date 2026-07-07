@@ -2,12 +2,12 @@ name: Build iOS App
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   workflow_dispatch:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,35 +21,72 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Add iOS platform
-        run: npx cap add ios || true
+      - name: Add iOS platform (if not exists)
+        run: |
+          if [ ! -d "ios" ]; then
+            npx cap add ios
+          fi
 
       - name: Sync Capacitor
         run: npx cap sync ios
 
-      - name: Build iOS (unsigned)
+      - name: List Xcode versions
+        run: |
+          echo "Available Xcode versions:"
+          ls /Applications/ | grep Xcode || true
+          xcodebuild -version
+
+      - name: Build iOS App (unsigned)
         run: |
           cd ios/App
           xcodebuild \
             -workspace App.xcworkspace \
             -scheme App \
             -configuration Debug \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+            -sdk iphoneos \
+            -derivedDataPath "$PWD/build" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            || xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphoneos \
+            -derivedDataPath "$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
 
-      - name: Package IPA
+      - name: Find and Package App
         run: |
+          APP_PATH=$(find ios/App/build -name "*.app" -type d | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: .app file not found"
+            find ios/App/build -type f -name "*.app" 2>/dev/null || echo "No .app found"
+            find ios/App/build -maxdepth 5 -type d 2>/dev/null | head -30
+            exit 1
+          fi
+          echo "Found app at: $APP_PATH"
           mkdir -p output/Payload
-          cp -r ios/App/build/Build/Products/Debug-iphoneos/App.app output/Payload/
+          cp -r "$APP_PATH" output/Payload/
           cd output
-          zip -r ../VoiceChat.ipa Payload
+          zip -r ../VoiceChat-unsigned.ipa Payload
+          echo "Created VoiceChat-unsigned.ipa"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VoiceChat-iOS
-          path: VoiceChat.ipa
+          name: VoiceChat-iOS-unsigned
+          path: VoiceChat-unsigned.ipa
           retention-days: 30
+
+      - name: Build Summary
+        run: |
+          echo "## iOS Build Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- Unsigned IPA created successfully" >> $GITHUB_STEP_SUMMARY
+          echo "- Download from Artifacts section" >> $GITHUB_STEP_SUMMARY
+          echo "- To install: use AltServer (Windows) or AltStore to sideload" >> $GITHUB_STEP_SUMMARY
